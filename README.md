@@ -1,64 +1,84 @@
-# PyTorch–Vortex–Ventus 浮点精度验证原型
+<p align="center">
+  <img src=".github/reciprocal.svg" alt="Z3-hardware — Verifying floating-point GPU RTL" width="960">
+</p>
 
-这是一个可重跑的研究原型：对照 PyTorch CPU/CUDA 的浮点结果、Z3 的局部数值界，以及开源 GPU 的数值运算源码。原始实验在 Ubuntu 24.04、Python 3.12 的 `eightsocket` 节点完成；源码提交和软件版本记录在 `results/environment.json`。仓库不包含虚拟环境、编译产物或第三方 GPU 源码。
+<p align="center">
+  <a href="experiments/vortex_reciprocal/VX_rtu_recip-subnormal-fix.patch"><b>RTL patch</b></a> &nbsp;·&nbsp;
+  <a href="#reproduce-the-worst-case"><b>Quick check</b></a> &nbsp;·&nbsp;
+  <a href="experiments/vortex_reciprocal/results/certified-bounds.csv"><b>Exact bounds</b></a> &nbsp;·&nbsp;
+  <a href="experiments/vortex_reciprocal/scripts/"><b>Proof scripts</b></a> &nbsp;·&nbsp;
+  <a href="README.zh-CN.md"><b>中文</b></a>
+</p>
 
-## 已验证的结论
+We found that the [Vortex GPU](https://github.com/vortexgpgpu/vortex/blob/127178d6375c3cb525e2c8af0c77b5f2d52ed93e/hw/rtl/rtu/VX_rtu_recip.sv)'s optional `DSP_SEED` reciprocal unit returned **NaN for 8,388,607 positive, finite FP32 inputs**. One example is `0x7f400000`. Its reciprocal needs a subnormal encoding, with eight zero exponent bits. The original circuit set all eight to one.
 
-1. **PyTorch CPU 交叉熵梯度反例。** 在 PyTorch `2.15.0+cpu` 中，输入 logits `[0,-18]`、目标类别 0、FP32 时，`F.cross_entropy` 的损失与目标梯度均为 0，另一类别梯度为 `1.5229979055675358e-8`。使用二分类恒等式 `log1p(exp(z1-z0))` 后，损失为 `1.5229979055675358e-8`，两维梯度分别为其负值和正值。详见 `results/pytorch_precision.json`。90 位 Decimal 参考是高精度数值近似，并非超越函数的严格误差证书。
+We [patched the SystemVerilog](experiments/vortex_reciprocal/VX_rtu_recip-subnormal-fix.patch) and used Z3 to prove a tight error bound on the model extracted from the RTL. **For every one of the 4,261,412,864 finite normal FP32 input patterns**, the repaired unit returns a finite, nonzero result. Its worst-case relative error is **2104243 / 2⁴³ ≈ 2.39225 × 10⁻⁷**. Input `0x7f7fe976` attains that bound.
 
-2. **有限域上的符号证明。** 把指数和归约后的正小量抽象成 FP32 的 `s∈[2^-30,2^-24]`，舍入模式 RNE。Z3 证明 `fl(1+s)=1`，标准形式 `fl(fl(1/fl(1+s))-1)=0`，而改写的 `fl(-s/fl(1+s))<0`。真实数学目标梯度是 `-s/(1+s)`，因此标准形式的带符号误差恰为 `s/(1+s)`；用 FP32 位模式的整数量纲证明 `1/(2^30+1) ≤ error ≤ 1/(2^24+1)`，两个端点均可达到。SMT-LIB 查询在 `results/*.smt2`，结论在 `results/proofs.json`。此证明把 `s` 当作输入，不证明 PyTorch 的 `exp/log` 或整段 C++ 内核。
+## What changed in the circuit
 
-3. **Vortex 原始 RTL 的局部性质。** 对提交 `127178d6375c3cb525e2c8af0c77b5f2d52ed93e` 中未修改的 `VX_tcu_tfr_align.sv`、`VX_lzc.sv` 等模块，配置 `N=5, WI=25, WO=30, TCU_EXP_BITS=10`。Z3 对手工转写的 `sticky_bits` 表达式证明：它当且仅当启用 lane 的非零位在对齐右移中被丢弃时置 1。原始模块用轻量包与宏桩编译，在 Icarus 12 和 Verilator 5.020 上各通过 10,000 个输入向量、每个 5 lane 的 `sticky`、输出和符号检查。日志在 `results/vortex_iverilog.log` 与 `results/vortex_verilator.log`。这验证的是模块级组合逻辑，未证明整个 GPU/FPU 或真实芯片。
+The ray tracing unit computes the reciprocal of each ray direction component. The original circuit packed tiny results as though they still had an implicit leading one. For the largest normal input exponent, the output exponent could also wrap around. The [repair](experiments/vortex_reciprocal/source/fixed/VX_rtu_recip.sv) rounds the fixed-point Newton–Raphson result directly into the subnormal range, once, with ties to even.
 
-4. **Ventus 源码结构模型与 PyTorch 对比。** Ventus 提交 `681172541a8a34ffb43c483a19c075acbc11a4eb` 固定的 `fpuv2` 子模块为 `7ea30df00f9353f2e8645b32665b13f9b3f69e6d`。`Tensor.scala` 的 `TCDotProduct(4)` 明确先做四个乘法，再配对 `(0,2)`、`(1,3)`，再相加和加 `C`。假设每个乘加级按 IEEE FP32 RNE 输出，输入 `a=[2^24,1,1,-2^24], b=[1,1,1,1], C=0` 的模型结果为 **1**，精确整数结果为 **2**；本机 PyTorch `torch.dot` 为 **1**，同形状 `torch.matmul` 为 **0**。Z3 核对了模型在该输入上的结果；尚未运行 Ventus 生成的 RTL。详见 `results/ventus_tree_case.json`。
+| FP32 input | [Original RTL](experiments/vortex_reciprocal/source/original/VX_rtu_recip.sv) | [Repaired RTL](experiments/vortex_reciprocal/source/fixed/VX_rtu_recip.sv) |
+|---|---|---|
+| `0x7ec00000` · 1.5 × 2¹²⁶ | `0x002aaaab` · about 50% error | `0x00555555` · error 2⁻²⁴ |
+| `0x7f000000` · 2¹²⁷ | `0x00000000` · zero | `0x00400000` · exact |
+| `0x7f400000` · 1.5 × 2¹²⁷ | `0x7faaaaab` · NaN | `0x002aaaab` · error 2⁻²³ |
+| **`0x7f7fe976`** | `0x7f800b46` · NaN | **`0x002002d2`** · worst case after repair |
 
-5. **625 个输入的完整枚举。** 取每个 `a_i∈{-2^24,-1,0,1,2^24}`、`b_i=1`，Ventus 结构模型和本机 `torch.dot` 的误差范围均为 `[-2,2]`，本机 `torch.matmul` 为 `[-3,3]`。两种 PyTorch API 在 88 个输入上结果不同。这个范围只针对明确列出的 625 个输入以及本机 PyTorch CPU 构建，不外推到所有 FP32 输入或 Ventus RTL。详见 `results/exhaustive_small_domain.json`。
+[Inspect the test vectors](experiments/vortex_reciprocal/results/probes/directed.json) or replay the [Z3 queries for the original and repaired circuits](experiments/vortex_reciprocal/results/edge-proofs/).
 
-## 安装与重跑
+![Worst relative error by input range. The patch preserves normal results, fixes errors approaching 100% near underflow, and removes NaNs and zeros for the largest finite normal inputs.](experiments/vortex_reciprocal/figures/reciprocal-before-after-en.png)
 
-以下命令适用于 Ubuntu 24.04、Python 3.12。先安装 Git、C++ 编译器、Icarus Verilog 12 和 Verilator 5.020，并下载固定版本的 GPU 源码：
+## What we proved
+
+For input *x* and circuit output *y*, we measure relative error as |*xy* − 1| using exact arithmetic. Multiplying in FP32 could round away the very error we want to measure.
+
+| Property | Guarantee | Evidence |
+|---|---|---|
+| Accuracy | The maximum over both signs and all normal input exponents is attained at `0x7f7fe976`. | [Exact results](experiments/vortex_reciprocal/results/summary.json) |
+| Bit preservation | Every output bit stays the same for biased input exponents 1–252. The original policies for zeros, subnormal inputs, infinities and NaNs also stay intact. | [Bit-vector checks](experiments/vortex_reciprocal/results/semantic/) |
+| Rounding | For exponents 253 and 254, the final packing stage rounds any 32-bit intermediate to nearest, ties to even. | [Packing proof](experiments/vortex_reciprocal/scripts/semantics.py) |
+| Pipeline | With enable and mask held high, the output after five clock edges matches the input's reciprocal model even if the input changes every cycle. | [Pipeline check](experiments/vortex_reciprocal/variants/fixed/results/pipeline-summary.json) |
+
+**Could a better circuit reach 9 × 10⁻⁸ everywhere?** For input `0x7f7ffffc`, [Z3 rules out every finite FP32 output](experiments/vortex_reciprocal/results/quantization-summary.json) at that tolerance. Subnormal values are spaced too far apart. The repaired circuit's worst-case error is only [0.34% above the worst case for correctly rounded FP32 reciprocals](experiments/vortex_reciprocal/figures/reciprocal-quantization-floor-en.png). Individual results can still differ from correct rounding.
+
+## Reproduce the worst case
+
+On Linux or macOS, use Python 3 to check the published models and all 8,192 inputs in the partition containing the worst case. This path needs only Z3 and the files in this repository.
 
 ```bash
-./setup_sources.sh
+git clone https://github.com/HaibinLai/Z3-hardware.git
+cd Z3-hardware/experiments/vortex_reciprocal
 python3 -m venv .venv
-.venv/bin/python -m pip install z3-solver==5.3.3 numpy==2.5.4
-.venv/bin/python -m pip install 'torch==2.15.0+cpu' --index-url https://download.pytorch.org/whl/cpu
-./run_all.sh
+.venv/bin/python -m pip install z3-solver==4.15.4.0
+.venv/bin/python scripts/quickcheck.py
+.venv/bin/python scripts/bounds.py --exponent 254 --index 1023
 ```
 
-`run_all.sh` 运行 PyTorch CPU、Z3、Ventus 源码结构模型和 Vortex RTL 仿真。若仿真器不在 `PATH`，可以分别设置 `IVERILOG_BIN`、`VVP_BIN`、`VERILATOR_BIN`；Icarus 的支持文件在非标准目录时设置 `IVERILOG_BASE`。在原始节点上，脚本还会自动识别 `vendor/apt` 下的本地仿真器。
+Look for `Source/model snapshots match; lightweight proof checks passed`, then these fields in the final JSON record.
 
-V100 或其他受对应 PyTorch wheel 支持的 CUDA 设备可以运行：
-
-```bash
-python3 -m venv .venv-cuda
-.venv-cuda/bin/python -m pip install 'torch==2.14.1+cu126' --index-url https://download.pytorch.org/whl/cu126
-.venv-cuda/bin/python -m pip install numpy==2.5.4
-./run_cuda.sh
+```json
+{
+  "max_input": "7f7fe976",
+  "max_abs_relative_error": "2104243/8796093022208",
+  "outside": "unsat",
+  "endpoints": "sat"
+}
 ```
 
-CPU 和 CUDA 虚拟环境的完整包版本分别在 `requirements-lock.txt` 和 `requirements-cuda-lock.txt`。`rtl_test/tb_tfr_align.sv` 一次赋值完整打包输入总线。开发时逐项驱动打包数组导致 Verilator 5.020 的测试台出现假失败；静态向量和整条总线赋值后，两种仿真器均通过。该过程没有产生可信的 Vortex RTL 缺陷证据。
+No input in this partition exceeds the bound, and both signed error extremes are reachable. The quick check regenerates local result files, including tracked timing data. The [full reproduction guide in Chinese](experiments/vortex_reciprocal/README.md) covers rebuilding the models and checking all 3,072 partitions.
 
-## 下一步验证边界
+## How the proof covers every normal input
 
-- Ventus 的 `TCMulPipe`/`TCAddPipe` 仍需生成 Verilog，并用相同见证输入跑 RTL，核对每级舍入与异常行为；当前结果是源码结构模型。
-- 需要将具体 PyTorch 算子后端的归约次序固定并建模，才能把它的误差界作为软件实现的形式化结论；当前 PyTorch 结果是实测和有限输入枚举。
-- 已在单张 V100 上运行 PyTorch CUDA；尚未得到 Vortex 与 Ventus 整机的端到端精度界。
+1. **Extract the circuit.** Yosys with slang translates both RTL versions into transition relations. We [unroll five clock edges](experiments/vortex_reciprocal/scripts/rtl_model.py) and check the extracted output functions against those relations.
+2. **Cover the input space.** We [enumerate every fraction](experiments/vortex_reciprocal/scripts/bounds.py) at biased exponents 127, 253 and 254, giving 25,165,824 positive inputs. Z3 checks that exponent scaling covers the remaining normal exponents and that changing the sign changes only the output sign.
+3. **Cross-check the models.** We ran [50,331,648 input cases](experiments/vortex_reciprocal/results/summary.json) in Verilator across the two versions. All 25,165,824 repaired outputs matched the model bit for bit. The [solver replay](experiments/vortex_reciprocal/results/audit-summary.json) passed 9,253 of 9,253 queries.
 
-## V100 上的 PyTorch CUDA 对照
+The guarantee covers the `DSP_SEED` configuration of `VX_rtu_recip` at [Vortex commit 127178d](experiments/vortex_reciprocal/results/provenance.json) with our patch. Zero and subnormal **inputs** retain the original `+FLT_MAX` policy and fall outside the error bound. The proof trusts the HDL translation, Z3 and the enumeration scripts. It leaves arbitrary stalls, reset sequences and the rest of the GPU outside its scope.
 
-使用一张 Tesla V100（计算能力 7.0）、PyTorch `2.14.1+cu126`，其二进制构建包含 `sm_70`。设置 `CUDA_VISIBLE_DEVICES=0` 后，FP32 logits `[0,-18]` 的标准交叉熵梯度为 `[0,1.5229980832032197e-8]`，改写形式为 `[-1.5229980832032197e-8,1.5229980832032197e-8]`。同一组四项点积见证在 CUDA `torch.dot` 为 1、`torch.matmul` 为 0。625 个有限域输入的 CUDA 误差范围仍分别为 `[-2,2]` 和 `[-3,3]`，两 API 在 88 个输入上结果不同。详见 `results/pytorch_cuda_precision.json`。这些是 CUDA 软件栈在 V100 上的实测值，不是 Vortex 或 Ventus 的 RTL 输出。
+## Other floating-point experiments
 
-### 同一 PyTorch 版本的 CPU/GPU 对照
+- **Vortex alignment.** We [proved the sticky-bit rule](results/vortex_tfr_sticky_matches_discarded_bits.smt2) for a hand-transcribed expression and checked the RTL on 10,000 vectors in each of [Icarus](results/vortex_iverilog.log) and [Verilator](results/vortex_verilator.log).
+- **PyTorch and Ventus.** On a set of 625 four-term dot products, `torch.dot` and `torch.matmul` disagreed on [88 CPU cases](results/exhaustive_small_domain.json) and [88 V100 cases](results/pytorch_cuda_precision.json). The [Ventus comparison](results/ventus_tree_case.json) models the reduction order in source code. It assumes FP32 rounding at each stage.
 
-在同一个 `2.14.1+cu126` 构建中，FP32 logits `[0,-18]` 的标准交叉熵目标梯度在 CPU 与 V100 都为 0，另一类梯度分别是 `1.5229979055675358e-8` 和 `1.5229980832032197e-8`，差 `1.7763568394002505e-15`（该量级的一个 FP32 ULP）。同版本的 625 个点积输入上，CPU 与 CUDA 的 `dot` 相互一致，`matmul` 也相互一致；`dot` 与 `matmul` 之间的 88 个差异仍然存在。详见 `results/pytorch_cpu_cuda_matched.json`。此对照固定了 PyTorch 版本，但不固定 CPU 与 CUDA 的底层 `exp` 实现。
-
-## Vortex reciprocal repair and certified accuracy
-
-A separate [reciprocal experiment](experiments/vortex_reciprocal/) contains the original and repaired `VX_rtu_recip` DSP_SEED RTL, an applyable patch, standalone build snapshots, Z3 models and proof scripts, exact partition bounds, and English comparison figures. It preserves normal-output bits while fixing subnormal-output packing and exponent wraparound.
-
-For all finite **normal** FP32 inputs of either sign, the repaired worst-case exact relative error `|x*y-1|` is **`2104243 / 2^43 ≈ 2.3922473247e-7`**, attained at input `0x7f7fe976`. Zero/subnormal input policies are retained and excluded from this guarantee. This is not a claim of correct rounding for every input or verification of the complete GPU.
-
-The study used complete finite-domain Z3 instantiation of 3,072 partitions (25,165,824 positive input cases), exponent/sign proofs, 50,331,648 native RTL cases, and 9,253 successfully replayed solver queries. Large generated arrays and expanded certificates are reproducible and omitted from Git. See the experiment README for scope, trust assumptions, and reproduction commands; its dependencies are separate from the prototype above.
-
-![Reciprocal accuracy before and after repair](experiments/vortex_reciprocal/figures/reciprocal-before-after-en.png)
+See the [Chinese experiment notes](README.zh-CN.md) for the cross-entropy gradient example and setup instructions, and [third-party notices](THIRD_PARTY_NOTICES.md) for the Vortex license.

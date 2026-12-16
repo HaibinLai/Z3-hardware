@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 200" width="960" height="200" role="img" aria-labelledby="title desc">
+  <title id="title">Z3-hardware — Verifying floating-point GPU RTL</title>
+  <desc id="desc">For reciprocal input 0x7f400000, the Vortex DSP_SEED output exponent changes from eight ones to eight zeros. The same nonzero fraction now encodes a subnormal value instead of NaN.</desc>
+  <defs>
+    <pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse">
+      <circle cx="8" cy="8" r="1" fill="#769dbb" opacity=".17"/>
+    </pattern>
+    <g id="field" fill="currentColor" fill-opacity=".10" stroke="currentColor" stroke-opacity=".48">
+      <rect width="24" height="33" rx="4"/><rect x="29" width="24" height="33" rx="4"/>
+      <rect x="58" width="24" height="33" rx="4"/><rect x="87" width="24" height="33" rx="4"/>
+      <rect x="116" width="24" height="33" rx="4"/><rect x="145" width="24" height="33" rx="4"/>
+      <rect x="174" width="24" height="33" rx="4"/><rect x="203" width="24" height="33" rx="4"/>
+    </g>
+  </defs>
+  <rect width="960" height="200" rx="14" fill="#0c1c2e"/>
+  <rect width="960" height="200" rx="14" fill="url(#dots)"/>
+  <g fill="none" stroke="#64e3c6" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M44 49h16V29h21v20h21V29h21v20h16"/>
+    <circle cx="145" cy="49" r="4"/>
+  </g>
+  <g font-family="Inter, Helvetica, Arial, sans-serif">
+    <text x="41" y="113" font-size="56" font-weight="700" letter-spacing="-2" fill="#f5faff">Z3-hardware</text>
+    <text x="44" y="155" font-size="23" fill="#bfdaed">Verifying floating-point GPU RTL</text>
+  </g>
+  <path d="M447 33V167" stroke="#365069"/>
+  <g font-family="ui-monospace, SFMono-Regular, Consolas, monospace" text-anchor="middle">
+    <text x="703" y="45" font-size="16" fill="#bcd2e5">Output exponent for 1 / x, x = 0x7f400000</text>
+    <g font-size="16" fill="#e2edf7" text-anchor="end">
+      <text x="573" y="96">Original</text>
+      <text x="573" y="149">Repaired</text>
+    </g>
+    <g transform="translate(592 74)" color="#ffad91" fill="currentColor">
+      <use href="#field"/>
+      <text x="12 41 70 99 128 157 186 215" y="23" font-size="19">11111111</text>
+      <text x="246" y="22" text-anchor="start" font-size="16">NaN</text>
+    </g>
+    <g transform="translate(592 127)" color="#64e3c6" fill="currentColor">
+      <use href="#field"/>
+      <text x="12 41 70 99 128 157 186 215" y="23" font-size="19">00000000</text>
+      <text x="246" y="22" text-anchor="start" font-size="16">Subnormal</text>
+    </g>
+  </g>
+</svg>
