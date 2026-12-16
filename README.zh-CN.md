@@ -1,10 +1,16 @@
 # Z3-hardware · GPU RTL 浮点精度验证
 
-[English](README.md) · [倒数单元验证与复现](experiments/vortex_reciprocal/README.md) · [RTL 补丁](experiments/vortex_reciprocal/VX_rtu_recip-subnormal-fix.patch)
+[English](README.md) · [倒数单元验证与复现](experiments/vortex_reciprocal/README.md) · [七张实验图与复现方法](experiments/precision_gallery/README.md) · [RTL 补丁](experiments/vortex_reciprocal/VX_rtu_recip-subnormal-fix.patch)
 
 我们在 Vortex 光线追踪单元的可选 `DSP_SEED` 倒数电路中发现了一个数值错误。输入为有限正规数 `0x7f400000` 时，原始电路输出 NaN。我们修复了次正规输出的打包逻辑，随后用 Z3 和完整的有限域枚举验证了修复版。对所有 **4,261,412,864 个有限正规 FP32 输入位模式**，输出均为有限非零值，最大相对误差恰为 **2104243 / 2⁴³ ≈ 2.39225 × 10⁻⁷**。
 
-![Vortex 倒数单元修复前后的相对误差](experiments/vortex_reciprocal/figures/reciprocal-before-after-en.png)
+![原始倒数电路的输出逐渐偏小，随后变为零和 NaN。修复后的输出紧贴精确曲线。](experiments/vortex_reciprocal/figures/reciprocal-output.png)
+
+从 2¹²⁶ 开始，输入增大 839 个 FP32 步长后，原始电路第一次超出 [RTL 注释中给出的 RTU 相对误差容差 10⁻⁴](experiments/vortex_reciprocal/source/original/VX_rtu_recip.sv#L22)。在 [2¹²⁶, 2¹²⁷) 内的 8,388,608 个 FP32 输入中，修复前有 **8,387,769 个**超出容差，修复后为 **0 个**。图中散点来自 Icarus 仿真，全区间计数结合了前 8,192 个连续输入的仿真和其余分区的 [Verilator 穷举结果](experiments/vortex_reciprocal/variants/original/results/native-e253-partitions.tsv)。
+
+![Vortex 倒数单元的相对误差与 RTU 容差之比](experiments/vortex_reciprocal/figures/reciprocal-tolerance.png)
+
+[查看各输入范围的最坏误差界](experiments/vortex_reciprocal/figures/reciprocal-before-after-en.png)
 
 输入 `0x7f7fe976` 时，输出 `0x002002d2` 达到此界。验证覆盖指定版本的单个 RTL 模块，假设 enable 和 mask 均为 1。零与次正规输入保留原有策略，不在误差保证内。倒数实验有[独立的依赖和复现步骤](experiments/vortex_reciprocal/README.md)，下文介绍仓库根目录的其他实验。
 

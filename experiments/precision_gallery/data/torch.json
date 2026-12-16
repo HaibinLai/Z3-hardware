@@ -1,0 +1,8 @@
+{
+  "torch": "2.15.0",
+  "python": "3.12.12",
+  "os": "Darwin",
+  "arch": "arm64",
+  "threads": 1,
+  "device": "cpu"
+}

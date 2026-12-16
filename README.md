@@ -7,12 +7,15 @@
   <a href="#reproduce-the-worst-case"><b>Quick check</b></a> &nbsp;·&nbsp;
   <a href="experiments/vortex_reciprocal/results/certified-bounds.csv"><b>Exact bounds</b></a> &nbsp;·&nbsp;
   <a href="experiments/vortex_reciprocal/scripts/"><b>Proof scripts</b></a> &nbsp;·&nbsp;
+  <a href="experiments/precision_gallery/"><b>Figure gallery</b></a> &nbsp;·&nbsp;
   <a href="README.zh-CN.md"><b>中文</b></a>
 </p>
 
 We found that the [Vortex GPU](https://github.com/vortexgpgpu/vortex/blob/127178d6375c3cb525e2c8af0c77b5f2d52ed93e/hw/rtl/rtu/VX_rtu_recip.sv)'s optional `DSP_SEED` reciprocal unit returned **NaN for 8,388,607 positive, finite FP32 inputs**. One example is `0x7f400000`. Its reciprocal needs a subnormal encoding, with eight zero exponent bits. The original circuit set all eight to one.
 
 We [patched the SystemVerilog](experiments/vortex_reciprocal/VX_rtu_recip-subnormal-fix.patch) and used Z3 to prove a tight error bound on the model extracted from the RTL. **For every one of the 4,261,412,864 finite normal FP32 input patterns**, the repaired unit returns a finite, nonzero result. Its worst-case relative error is **2104243 / 2⁴³ ≈ 2.39225 × 10⁻⁷**. Input `0x7f7fe976` attains that bound.
+
+![Original Vortex reciprocals fall below the exact curve, reach zero at 2¹²⁷ and then become NaN. Repaired outputs track the exact curve.](experiments/vortex_reciprocal/figures/reciprocal-output.png)
 
 ## What changed in the circuit
 
@@ -27,7 +30,13 @@ The ray tracing unit computes the reciprocal of each ray direction component. Th
 
 [Inspect the test vectors](experiments/vortex_reciprocal/results/probes/directed.json) or replay the [Z3 queries for the original and repaired circuits](experiments/vortex_reciprocal/results/edge-proofs/).
 
-![Worst relative error by input range. The patch preserves normal results, fixes errors approaching 100% near underflow, and removes NaNs and zeros for the largest finite normal inputs.](experiments/vortex_reciprocal/figures/reciprocal-before-after-en.png)
+## Where the error first exceeds tolerance
+
+The original RTL [lists a relative tolerance of 10⁻⁴](experiments/vortex_reciprocal/source/original/VX_rtu_recip.sv#L22) for the ray tracing unit. Starting at 2¹²⁶, the first input to exceed it is **`0x7e800347`**, just 839 FP32 steps later. Of the 8,388,608 positive FP32 inputs in [2¹²⁶, 2¹²⁷), **8,387,769** exceed the tolerance before repair and **zero** do afterward.
+
+![Relative error divided by the RTU tolerance. Original results cross the threshold at step 839. The repaired results stay below it.](experiments/vortex_reciprocal/figures/reciprocal-tolerance.png)
+
+The dots show Icarus Verilog simulations. The count combines a contiguous sweep of the first 8,192 inputs with [exhaustive Verilator results](experiments/vortex_reciprocal/variants/original/results/native-e253-partitions.tsv) for the remaining partitions. [Reproduce both plots](experiments/precision_gallery/README.md#reproduce-the-figures) or [explore five more experiments](experiments/precision_gallery/).
 
 ## What we proved
 
@@ -39,6 +48,8 @@ For input *x* and circuit output *y*, we measure relative error as |*xy* − 1| 
 | Bit preservation | Every output bit stays the same for biased input exponents 1–252. The original policies for zeros, subnormal inputs, infinities and NaNs also stay intact. | [Bit-vector checks](experiments/vortex_reciprocal/results/semantic/) |
 | Rounding | For exponents 253 and 254, the final packing stage rounds any 32-bit intermediate to nearest, ties to even. | [Packing proof](experiments/vortex_reciprocal/scripts/semantics.py) |
 | Pipeline | With enable and mask held high, the output after five clock edges matches the input's reciprocal model even if the input changes every cycle. | [Pipeline check](experiments/vortex_reciprocal/variants/fixed/results/pipeline-summary.json) |
+
+![Worst relative error by input range. The patch preserves normal results, fixes errors approaching 100% near underflow, and removes NaNs and zeros for the largest finite normal inputs.](experiments/vortex_reciprocal/figures/reciprocal-before-after-en.png)
 
 **Could a better circuit reach 9 × 10⁻⁸ everywhere?** For input `0x7f7ffffc`, [Z3 rules out every finite FP32 output](experiments/vortex_reciprocal/results/quantization-summary.json) at that tolerance. Subnormal values are spaced too far apart. The repaired circuit's worst-case error is only [0.34% above the worst case for correctly rounded FP32 reciprocals](experiments/vortex_reciprocal/figures/reciprocal-quantization-floor-en.png). Individual results can still differ from correct rounding.
 
