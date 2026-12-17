@@ -65,7 +65,7 @@ Each column holds the four numbers fixed. Each row permutes them before taking t
 
 In this arm64 CPU run, `torch.dot` and `torch.matmul` agree on all 132 inputs, including the 48 cases where they miss the exact result. The [earlier 625-input experiment](../../results/exhaustive_small_domain.json) used a different domain and build. Its 88 disagreements concern the two APIs.
 
-[PDF](figures/cancellation.pdf) · [132 measurements](data/dot.csv) · [CPU environment](data/torch.json)
+[PDF](figures/cancellation.pdf) · [132 measurements](data/dot.csv) · [CPU environment](data/torch.json) · [Replay these inputs on Vortex and Ventus RTL](../gpu_alignment/README.md)
 
 ## Conjugate gradients
 

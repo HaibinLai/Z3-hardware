@@ -1,0 +1,70 @@
+{
+  "dot4": {
+    "cases": 625,
+    "bit_matches": 537,
+    "vortex_matches_rne": 625,
+    "ventus_matches_rne": 537,
+    "ventus_matches_tree": 625,
+    "disagreements": 88,
+    "output_pairs_sha256": "517b8d9e1bdb5c20eecf2d705df7d210b4b431efd84de25e52e37a963e09dfbf"
+  },
+  "dot8": {
+    "cases": 390625,
+    "bit_matches": 267849,
+    "vortex_matches_rne": 390625,
+    "ventus_matches_rne": 267849,
+    "ventus_matches_tree": 390625,
+    "ventus_when_sum_zero": {
+      "-1.0": 1696,
+      "-2.0": 96,
+      "0.0": 15149,
+      "1.0": 1696,
+      "2.0": 96
+    },
+    "disagreements": 122776,
+    "output_pairs_sha256": "21bfeec6f3c993bb4bfa187157b189aff4317d3d380a8968ba45f4236dc8404b"
+  },
+  "permutations": {
+    "vortex_exact": 72,
+    "vortex_matches_gallery_cpu": 104,
+    "ventus_exact": 84,
+    "ventus_matches_gallery_cpu": 132,
+    "vortex29_exact": 132,
+    "vortex29_matches_gallery_cpu": 84,
+    "disagreements": 28,
+    "neither_exact": 40,
+    "cases": 132
+  },
+  "extended": {
+    "vortex_exact": 0,
+    "vortex_zero": 48,
+    "ventus_exact": 16,
+    "ventus_zero": 32,
+    "vortex29_exact": 0,
+    "vortex29_zero": 48,
+    "cases": 48
+  },
+  "nyuzi": {
+    "252": {
+      "cases": 8388608,
+      "bit_matches": 8388608,
+      "rtl_finite_nonzero": 8388608,
+      "disagreements": 0
+    },
+    "253": {
+      "cases": 8388608,
+      "bit_matches": 131072,
+      "rtl_finite_nonzero": 8257536,
+      "rtl_zero": 131072,
+      "disagreements": 8257536
+    },
+    "254": {
+      "cases": 8388608,
+      "bit_matches": 0,
+      "rtl_zero": 131072,
+      "rtl_nan": 8126464,
+      "rtl_inf": 131072,
+      "disagreements": 8388608
+    }
+  }
+}
