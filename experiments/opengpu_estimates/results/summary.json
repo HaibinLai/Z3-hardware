@@ -1,0 +1,102 @@
+{
+  "rne_sweep": {
+    "vfrec7": {
+      "0": {
+        "inputs": 8388608,
+        "original_mismatches": 2097152,
+        "original_flags_mismatches": 2097152,
+        "repaired_mismatches": 0,
+        "repaired_flags_mismatches": 0,
+        "original_nan": 0,
+        "original_infinity": 4194304,
+        "original_zero": 0
+      },
+      "252": {
+        "inputs": 8388608,
+        "original_mismatches": 0,
+        "original_flags_mismatches": 0,
+        "repaired_mismatches": 0,
+        "repaired_flags_mismatches": 0,
+        "original_nan": 0,
+        "original_infinity": 0,
+        "original_zero": 0
+      },
+      "253": {
+        "inputs": 8388608,
+        "original_mismatches": 8388608,
+        "original_flags_mismatches": 0,
+        "repaired_mismatches": 0,
+        "repaired_flags_mismatches": 0,
+        "original_nan": 0,
+        "original_infinity": 0,
+        "original_zero": 65536
+      },
+      "254": {
+        "inputs": 8388608,
+        "original_mismatches": 8388608,
+        "original_flags_mismatches": 0,
+        "repaired_mismatches": 0,
+        "repaired_flags_mismatches": 0,
+        "original_nan": 8323072,
+        "original_infinity": 65536,
+        "original_zero": 0
+      }
+    },
+    "vfrsqrt7": {
+      "0": {
+        "inputs": 8388608,
+        "original_mismatches": 0,
+        "original_flags_mismatches": 0,
+        "repaired_mismatches": 0,
+        "repaired_flags_mismatches": 0,
+        "original_nan": 0,
+        "original_infinity": 1,
+        "original_zero": 0
+      },
+      "252": {
+        "inputs": 8388608,
+        "original_mismatches": 0,
+        "original_flags_mismatches": 0,
+        "repaired_mismatches": 0,
+        "repaired_flags_mismatches": 0,
+        "original_nan": 0,
+        "original_infinity": 0,
+        "original_zero": 0
+      },
+      "253": {
+        "inputs": 8388608,
+        "original_mismatches": 0,
+        "original_flags_mismatches": 0,
+        "repaired_mismatches": 0,
+        "repaired_flags_mismatches": 0,
+        "original_nan": 0,
+        "original_infinity": 0,
+        "original_zero": 0
+      },
+      "254": {
+        "inputs": 8388608,
+        "original_mismatches": 0,
+        "original_flags_mismatches": 0,
+        "repaired_mismatches": 0,
+        "repaired_flags_mismatches": 0,
+        "original_nan": 0,
+        "original_infinity": 0,
+        "original_zero": 0
+      }
+    }
+  },
+  "directed_transactions": 440,
+  "formal_per_rounding_mode": {
+    "encodings_per_op": 4294967296,
+    "vfrec7_original_result_mismatches": 37748736,
+    "vfrec7_original_flags_mismatches": 4194304,
+    "vfrsqrt7_original_result_or_flags_mismatches": 0,
+    "either_op_repaired_result_or_flags_mismatches": 0
+  },
+  "sha256": {
+    "ranges.csv": "a2d10e92826ed74f07b6e0db4d649c2921542d581b20cd31b683aaa7590f113d",
+    "probes.csv": "f7f50e99b6c63c8866acb5d9289bbdbee53868047c01a68601f4e15a436b64f4",
+    "proof.txt": "b980c39e3bf94f812a71a0a5e59ff8f234f897d675834487ad6ccc35822f1d62",
+    "spike.txt": "8d4aa2e87c3989db8cddc982126514cb18e7d610192866ce84349ab392fe3fc8"
+  }
+}

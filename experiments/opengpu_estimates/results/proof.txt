@@ -1,0 +1,12 @@
+reachable original value and flag error
+sat
+reachable ISA example, NaN before repair and subnormal after repair
+sat
+ready or valid failure
+unsat
+counterexample to original value mismatch set
+unsat
+counterexample to original flags mismatch set
+unsat
+repaired result or flags mismatch for either instruction
+unsat

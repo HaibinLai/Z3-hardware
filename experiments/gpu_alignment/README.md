@@ -1,6 +1,6 @@
 # When do open GPU datapaths agree?
 
-[Project home](../../README.md) · [中文说明](../../README.zh-CN.md#三款开源-gpu-的精度对照) · [Measurements](results/summary.json) · [Figure PDF](figures/rtl-comparison.pdf) · [Reproduce](#reproduce)
+[Project home](../../README.md) · [中文说明](../../README.zh-CN.md#四款开源-gpu-的精度对照) · [Measurements](results/summary.json) · [Figure PDF](figures/rtl-comparison.pdf) · [Reproduce](#reproduce)
 
 **The input order and exponent gap both matter.** The first example reproduces the repository’s [Ventus model witness](../../results/ventus_tree_case.json) in generated RTL. In the second, Ventus cancels the large terms first and preserves both ones. All three exact sums are 2.
 
@@ -85,10 +85,9 @@ bash experiments/gpu_alignment/run.sh
 
 ## Next open GPU targets
 
-These are source reviews. Only Vortex, Ventus and Nyuzi have simulation data here.
+The [OpenGPU experiment](../opengpu_estimates/README.md) now replays Nyuzi’s high-exponent inputs against the RISC-V estimate tables and verifies a local fix with Z3. The two targets below have had source review only.
 
 | Priority | Datapath | First check |
 |---|---|---|
-| 1 | [OpenGPU `Fp32EstimateLane`](https://github.com/OpenGPGPU/OpenGPU/blob/813b10ab49bbad81d2dabdf5b41b5ed217a17a34/src/main/scala/opengpu/core/execute/fpu/Fp32EstimateLane.scala) | Replay the same high-exponent inputs against the [RISC-V V `vfrec7.v` table](https://docs.riscv.org/reference/isa/unpriv/v-st-ext.html). Start with the specification’s `0x7f765432 → 0x00214000` example. Check result bits and flags against the ISA alongside [the upstream tests](https://github.com/OpenGPGPU/OpenGPU/blob/813b10ab49bbad81d2dabdf5b41b5ed217a17a34/src/test/scala/opengpu/core/execute/fpu/Fp32EstimateLaneSpec.scala). |
-| 2 | [MIAOW `fpu_arith`](https://github.com/VerticalResearchGroup/miaow/blob/dbc5d7cc6e5fd58828239b59491eeb4f66503074/src/verilog/rtl/simf/fpu_arith.v) | Drive the [division unit](https://github.com/VerticalResearchGroup/miaow/blob/dbc5d7cc6e5fd58828239b59491eeb4f66503074/src/verilog/rtl/simf/fpu_div.v) with `1/x`. Confirm the rounding and denormal policy before comparing to a reference divider. |
-| 3 | [VeriGPU `float_add_pipeline`](https://github.com/hughperkins/VeriGPU/blob/301c7cec9d5598d9c6854fac2314d7009f714760/src/float/float_add_pipeline.sv) and [`float_mul_pipeline`](https://github.com/hughperkins/VeriGPU/blob/301c7cec9d5598d9c6854fac2314d7009f714760/src/float/float_mul_pipeline.sv) | Use the [8/23-bit exponent and fraction parameters](https://github.com/hughperkins/VeriGPU/blob/301c7cec9d5598d9c6854fac2314d7009f714760/src/float/float_params.sv). Isolate ties and cancellation at individual add and multiply stages before composing a reduction. |
+| 1 | [MIAOW `fpu_arith`](https://github.com/VerticalResearchGroup/miaow/blob/dbc5d7cc6e5fd58828239b59491eeb4f66503074/src/verilog/rtl/simf/fpu_arith.v) | Drive the [division unit](https://github.com/VerticalResearchGroup/miaow/blob/dbc5d7cc6e5fd58828239b59491eeb4f66503074/src/verilog/rtl/simf/fpu_div.v) with `1/x`. Confirm the rounding and denormal policy before comparing to a reference divider. |
+| 2 | [VeriGPU `float_add_pipeline`](https://github.com/hughperkins/VeriGPU/blob/301c7cec9d5598d9c6854fac2314d7009f714760/src/float/float_add_pipeline.sv) and [`float_mul_pipeline`](https://github.com/hughperkins/VeriGPU/blob/301c7cec9d5598d9c6854fac2314d7009f714760/src/float/float_mul_pipeline.sv) | Use the [8/23-bit exponent and fraction parameters](https://github.com/hughperkins/VeriGPU/blob/301c7cec9d5598d9c6854fac2314d7009f714760/src/float/float_params.sv). Isolate ties and cancellation at individual add and multiply stages before composing a reduction. |

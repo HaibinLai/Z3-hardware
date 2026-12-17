@@ -3,16 +3,17 @@
 </p>
 
 <p align="center">
-  <a href="#三款开源-gpu-的精度对照"><b>GPU</b></a> &nbsp;·&nbsp;
-  <a href="#vortex-倒数电路"><b>倒数</b></a> &nbsp;·&nbsp;
+  <a href="#四款开源-gpu-的精度对照"><b>GPU</b></a> &nbsp;·&nbsp;
+  <a href="#opengpu-倒数估算"><b>OpenGPU</b></a> &nbsp;·&nbsp;
+  <a href="#vortex-倒数电路"><b>Vortex</b></a> &nbsp;·&nbsp;
   <a href="#七张图看浮点误差"><b>组图</b></a> &nbsp;·&nbsp;
   <a href="#快速复验"><b>复验</b></a> &nbsp;·&nbsp;
   <a href="README.md"><b>English</b></a>
 </p>
 
-我们[修复了 Vortex 倒数电路](#vortex-倒数电路)中导致 **8,388,607 个正有限 FP32 输入返回 NaN** 的错误，并用 Z3 和分区穷举验证了修复。对比 Vortex 与 Ventus 的点积时，我们还发现，**两个 GPU 可能算出完全相同的错误结果**。
+我们[修复了 Vortex 倒数电路](#vortex-倒数电路)中导致 **8,388,607 个正有限 FP32 输入返回 NaN** 的错误，并用 Z3 和分区穷举验证了修复。我们还在 [OpenGPU](#opengpu-倒数估算) 上定位并修复了两处影响 **37,748,736 个 FP32 输入编码**的倒数估算错误。对比 Vortex 与 Ventus 的点积时，我们还发现，**两个 GPU 可能算出完全相同的错误结果**。
 
-## 三款开源 GPU 的精度对照
+## 四款开源 GPU 的精度对照
 
 把 `[2²⁵, 1, 1, −2²⁵]` 与四个 1 做点积，精确结果为 **2**，Vortex 和 Ventus 却都返回 **0**。交换最后两项，Ventus 得到 **2**，Vortex 仍然得到 **0**。这些输入都能用 TF32 和 FP32 精确表示。
 
@@ -57,6 +58,25 @@
 ![A 图给出各指数下 12 种排列中保留精确值 2 的数量。B 图按尾数查表地址显示 Nyuzi 倒数估算的 RTL 与模拟器差异。](experiments/gpu_alignment/figures/rtl-comparison.png)
 
 </details>
+
+## OpenGPU 倒数估算
+
+[RISC-V V 规范](https://github.com/riscv/riscv-isa-manual/blob/25d24b1fc683597bc58e384b61510392e8712a3d/src/unpriv/vector-common.adoc#L3638-L3664)给出了一个可以直接复现的 `vfrec7.v` 用例。输入 `0x7f765432` 时，规定的 FP32 估算值是有限次正规数 **`0x00214000`**。[OpenGPU 的原始电路](https://github.com/OpenGPGPU/OpenGPU/blob/813b10ab49bbad81d2dabdf5b41b5ed217a17a34/src/main/scala/opengpu/core/execute/fpu/Fp32EstimateLane.scala#L75-L118)却返回 **`0x7f850000`（NaN）**，五个浮点异常标志全为零。这里按指令规范规定的七位估算结果逐位比较。
+
+![OpenGPU 倒数估算的两个失效区间。左图中电路提前溢出，右图中次正规结果被错误编码。本地修复版在两段都与 RISC-V 规范一致。](experiments/opengpu_estimates/figures/vfrec7.png)
+
+**图 A** 中，原电路提前一个指数档判断溢出。**图 B** 中，原电路在生成次正规结果时遗漏了隐含的前导位，指数为 −1 时还会回绕为 255。[本地 Chisel 补丁](experiments/opengpu_estimates/vfrec7.patch)分别修正了溢出判断和移位逻辑。
+
+Z3 证明，计入正负两种符号，五种舍入模式下各有 **37,748,736 个 FP32 输入编码**会产生错误结果。出错集合在五种模式下相同。图中只画了正数一侧，下表统计两种符号。
+
+| 输入绝对值范围 | 结果错误 | 异常标志错误 | 修复后仍有差异 |
+|---|---:|---:|---:|
+| [2⁻¹²⁸, 2⁻¹²⁷) | 4,194,304 | 4,194,304 | 0 |
+| [2¹²⁶, 2¹²⁸) | 33,554,432 | 0 | 0 |
+
+在单个运算通道无停顿、请求被接收后一个时钟沿返回结果的条件下，修复版对**全部 2³² 个输入编码**的结果和异常标志都与参考模型一致。作为对照，同一通道的倒数平方根指令 `vfrsqrt7.v` 在原版就通过了验证。另用 Spike 的 FP32 指令函数交叉核对了 [67,108,864 次扫描和 440 个定向测试](experiments/opengpu_estimates/results/spike.txt)，均与参考模型一致。
+
+[**组图 PDF**](experiments/opengpu_estimates/figures/vfrec7.pdf) · [仿真数据](experiments/opengpu_estimates/results/) · [Z3 查询](experiments/opengpu_estimates/properties.smt2) · [证明结果](experiments/opengpu_estimates/results/proof.txt) · [复现说明](experiments/opengpu_estimates/README.md#reproduce)
 
 ## Vortex 倒数电路
 
@@ -122,9 +142,10 @@ A–D 展示 Vortex 倒数电路的缺陷、修复和剩余误差。E–G 来自
 git clone https://github.com/HaibinLai/Z3-hardware.git
 cd Z3-hardware
 python3 experiments/gpu_alignment/alignment.py
+python3 experiments/opengpu_estimates/check.py
 ```
 
-脚本会重新计算参考值，核对[记录的统计结果和哈希](experiments/gpu_alignment/results/summary.json)。如需从源码生成 RTL 并重跑仿真，见 [Verilator 复现说明](experiments/gpu_alignment/README.md#reproduce)。
+两个脚本会重算参考值，核对保存的输出。完整构建和复验步骤见 [Vortex、Ventus 与 Nyuzi 仿真](experiments/gpu_alignment/README.md#reproduce)及 [OpenGPU 的 Spike 和 Z3 验证](experiments/opengpu_estimates/README.md#reproduce)。
 
 <details>
 <summary><b>用 Z3 重放反例并复验最坏误差分区</b></summary>

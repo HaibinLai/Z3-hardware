@@ -1,0 +1,1 @@
+Spike matches ISA result and fflags on 67108864 sweep and 440 directed transactions.

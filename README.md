@@ -4,13 +4,14 @@
 
 <p align="center">
   <a href="#precision-across-open-gpus"><b>GPUs</b></a> &nbsp;·&nbsp;
-  <a href="#vortex-reciprocal"><b>RTL fix</b></a> &nbsp;·&nbsp;
+  <a href="#opengpu-reciprocal-estimate"><b>OpenGPU</b></a> &nbsp;·&nbsp;
+  <a href="#vortex-reciprocal"><b>Vortex</b></a> &nbsp;·&nbsp;
   <a href="#seven-experiments-and-their-evidence"><b>Gallery</b></a> &nbsp;·&nbsp;
   <a href="#reproduce-the-results"><b>Replay</b></a> &nbsp;·&nbsp;
   <a href="README.zh-CN.md"><b>中文</b></a>
 </p>
 
-We [fixed a Vortex reciprocal circuit](#vortex-reciprocal) that returned NaN for **8,388,607 positive finite FP32 inputs**. We used Z3 and exhaustive enumeration to verify the repair. Our dot-product experiments with Vortex and Ventus show how **two GPUs can agree on the wrong sum**.
+We [fixed a Vortex reciprocal circuit](#vortex-reciprocal) that returned NaN for **8,388,607 positive finite FP32 inputs**. In [OpenGPU](#opengpu-reciprocal-estimate), we found two reciprocal estimate errors affecting **37,748,736 FP32 encodings**. We verified both local repairs with Z3. Our dot-product experiments with Vortex and Ventus show how **two GPUs can agree on the wrong sum**.
 
 ## Precision across open GPUs
 
@@ -48,6 +49,23 @@ On input `0x7f400000`, the Nyuzi C emulator returns a finite subnormal (`0x002a0
 [Module configuration](experiments/gpu_alignment/README.md#nyuzi-reciprocal-estimates) · [Measurements](experiments/gpu_alignment/results/summary.json) · [Figure PDF](experiments/gpu_alignment/figures/rtl-comparison.pdf) · [Next GPU targets](experiments/gpu_alignment/README.md#next-open-gpu-targets)
 
 </details>
+
+## OpenGPU reciprocal estimate
+
+The [RISC-V V manual](https://github.com/riscv/riscv-isa-manual/blob/25d24b1fc683597bc58e384b61510392e8712a3d/src/unpriv/vector-common.adoc#L3638-L3664) gives a test case for `vfrec7.v`. For input `0x7f765432`, the specified FP32 estimate is **`0x00214000`**, a finite subnormal. [OpenGPU’s lane](https://github.com/OpenGPGPU/OpenGPU/blob/813b10ab49bbad81d2dabdf5b41b5ed217a17a34/src/main/scala/opengpu/core/execute/fpu/Fp32EstimateLane.scala#L75-L118) returns **`0x7f850000`**, a NaN, with no exception flags.
+
+![OpenGPU reciprocal estimates. Small inputs overflow one exponent too early. Large inputs produce mispacked subnormals, NaNs or infinity. The local patch matches the RISC-V table.](experiments/opengpu_estimates/figures/vfrec7.png)
+
+**Z3 identified exactly 37,748,736 FP32 encodings with incorrect results**, counting both signs. The same inputs fail in each of the five rounding modes. Our [local Chisel patch](experiments/opengpu_estimates/vfrec7.patch) corrects the overflow threshold and restores the leading bit before shifting subnormal results.
+
+| Input magnitude | Incorrect results | Incorrect flags | After patch |
+|---|---:|---:|---:|
+| 2⁻¹²⁸ ≤ abs(x) < 2⁻¹²⁷ | 4,194,304 | 4,194,304 | 0 |
+| 2¹²⁶ ≤ abs(x) < 2¹²⁸ | 33,554,432 | 0 | 0 |
+
+For one accepted request without stalls, Z3 verified that **all 2³² input encodings** produce the specified estimate and flags after repair. The reciprocal square root `vfrsqrt7.v` already matched. We also checked the reference against Spike’s FP32 helpers on [67,108,864 sweep transactions and 440 directed tests](experiments/opengpu_estimates/results/spike.txt).
+
+[**Figure PDF**](experiments/opengpu_estimates/figures/vfrec7.pdf) · [Traces](experiments/opengpu_estimates/results/) · [Z3 queries](experiments/opengpu_estimates/properties.smt2) · [Proof results](experiments/opengpu_estimates/results/proof.txt) · [Reproduce](experiments/opengpu_estimates/README.md#reproduce)
 
 ## Vortex reciprocal
 
@@ -134,9 +152,10 @@ Check the recorded RTL outputs with Python 3.9+ and the standard library. No GPU
 git clone https://github.com/HaibinLai/Z3-hardware.git
 cd Z3-hardware
 python3 experiments/gpu_alignment/alignment.py
+python3 experiments/opengpu_estimates/check.py
 ```
 
-The checker recomputes the references and compares the results with the [published counts and hashes](experiments/gpu_alignment/results/summary.json). To rebuild the circuits, follow the [Verilator instructions](experiments/gpu_alignment/README.md#reproduce).
+The offline checks recompute references and verify the recorded traces. To rebuild the circuits, see [Vortex, Ventus and Nyuzi](experiments/gpu_alignment/README.md#reproduce) or [OpenGPU with Spike and Z3](experiments/opengpu_estimates/README.md#reproduce).
 
 <details>
 <summary><b>Replay the worst case with Z3</b></summary>

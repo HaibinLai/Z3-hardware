@@ -1,0 +1,26 @@
+--- a/src/main/scala/opengpu/core/execute/fpu/Fp32EstimateLane.scala
++++ b/src/main/scala/opengpu/core/execute/fpu/Fp32EstimateLane.scala
+@@ -8,3 +8,3 @@
+   * The 7-bit mantissa lookup and exponent correction follow the RISC-V V reciprocal/reciprocal-square-root tables used
+-  * by the YunSuan golden model. Subnormal vfrec7 inputs that normalize below the smallest normal exponent overflow to
++  * by the YunSuan golden model. Subnormal vfrec7 inputs with magnitude below 2^-128 overflow to
+   * infinity (or the largest finite value for directed rounding toward zero) and report OF|NX.
+@@ -94,4 +94,12 @@
+
++  // A normalized exponent of -1 still produces a finite estimate (biased exponent 254).
+   private val recOverflow =
+-    isSubnormal && normShift > 0.U
++    isSubnormal && normShift > 1.U
++  // Restore the hidden bit before denormalizing normalized output exponents 0 and -1.
++  private val recSig = Cat(1.U(1.W), recipEstimate, 0.U(16.W))
++  private val recFinite = Mux(
++    exponent === 253.U,
++    Cat(sign, 0.U(8.W), recSig(23, 1)),
++    Mux(exponent === 254.U, Cat(sign, 0.U(9.W), recSig(23, 2)), estimateResult)
++  )
+   private val finiteOnOverflow =
+@@ -109,3 +117,3 @@
+         infinityResult,
+-        Mux(recOverflow, Mux(finiteOnOverflow, maxFiniteResult, infinityResult), estimateResult)
++        Mux(recOverflow, Mux(finiteOnOverflow, maxFiniteResult, infinityResult), recFinite)
+       )
