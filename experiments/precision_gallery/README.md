@@ -2,6 +2,8 @@
 
 [Project home](../../README.md) · [Vortex RTL](#vortex-rtl) · [PyTorch](#pytorch) · [Conjugate gradients](#conjugate-gradients) · [Reproduce the figures](#reproduce-the-figures)
 
+[Combined figure (PNG)](figures/overview.png) · [Vector PDF](figures/overview.pdf) · [Plotting script](overview.py)
+
 The first four figures examine the optional Vortex `DSP_SEED` reciprocal circuit. The last three show how rounding affects gradients, reductions and a solver's stopping decision. These software examples run independently of Vortex.
 
 ## Vortex RTL
@@ -86,9 +88,10 @@ python3 -m venv .venv-figures
 .venv-figures/bin/python -m pip install numpy==2.0.2 matplotlib==3.9.4
 .venv-figures/bin/python experiments/vortex_reciprocal/scripts/reciprocal_failure.py
 .venv-figures/bin/python experiments/precision_gallery/gallery.py
+.venv-figures/bin/python experiments/precision_gallery/overview.py
 ```
 
-The first script runs the two preprocessed RTL snapshots and checks the saved Verilator partition extrema. The second simulates the bit map, reads the published ULP histograms and CPU measurements, and runs both CG solves. Both scripts overwrite the corresponding figures. For the complete Verilator sweep and Z3 checks, follow the [RTL reproduction guide](../vortex_reciprocal/README.md).
+The first script runs the two preprocessed RTL snapshots and checks the saved Verilator partition extrema. The second simulates the bit map, reads the published ULP histograms and CPU measurements, and runs both CG solves. The third script redraws panels A–G from the same inputs. In panel F, each bar counts how many of the 12 permutations give each result. All three scripts overwrite their respective figure files. For the complete Verilator sweep and Z3 checks, follow the [RTL reproduction guide](../vortex_reciprocal/README.md).
 
 To repeat the CPU measurements, run the following in a Python environment with PyTorch. We used [PyTorch 2.15.0 on arm64](data/torch.json) with one thread. The commands keep the new measurements separate from the published data.
 

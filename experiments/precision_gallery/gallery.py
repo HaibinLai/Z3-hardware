@@ -60,7 +60,7 @@ def save(fig, name, foot):
     plt.close(fig)
 
 
-def fp_map():
+def map_data():
     # One interior FP32 input per cell, avoiding the special case at fraction = 0.
     bins = 128
     es = range(249, 255)
@@ -75,13 +75,8 @@ def fp_map():
             return 5
         return sum(err >= b for b in [TOL / 10000, TOL / 1000, TOL, 100 * TOL])
 
-    fig = figure(
-        "The patch changes outputs at biased exponents 253 and 254",
-        "Vortex DSP_SEED    /    Positive FP32 inputs    ·    Each cell shows one RTL output at the center of a fraction bin.",
-    )
-    for idx, (variant, title) in enumerate(
-        [("original", "Original RTL"), ("fixed", "Repaired RTL")]
-    ):
+    grids = []
+    for idx, variant in enumerate(("original", "fixed")):
         outputs = simulate(variant, sorted(set(xs + witnesses)))
         values = [error(x, outputs[x]) for x in xs]
         z = np.array([code(v) for v in values]).reshape(len(es), bins)
@@ -90,6 +85,17 @@ def fp_map():
             original = outputs
         else:
             assert z.max() <= 2 and all(original[x] == outputs[x] for x in xs if x >> 23 <= 252)
+        grids.append(z)
+    return es, colors, grids
+
+
+def fp_map():
+    es, colors, grids = map_data()
+    fig = figure(
+        "The patch changes outputs at biased exponents 253 and 254",
+        "Vortex DSP_SEED    /    Positive FP32 inputs    ·    Each cell shows one RTL output at the center of a fraction bin.",
+    )
+    for idx, (title, z) in enumerate(zip(("Original RTL", "Repaired RTL"), grids)):
         ax = axis(fig, [0.09 + idx * 0.47, 0.295, 0.395, 0.46])
         ax.grid(False)
         ax.imshow(
@@ -125,7 +131,7 @@ def fp_map():
     )
 
 
-def ulp():
+def ulp_counts():
     report = json.loads((RTL / "results/summary.json").read_text())
     regions = report["regions"]
     assert [r["exponent"] for r in regions] == [127, 253, 254]
@@ -139,6 +145,11 @@ def ulp():
         )
         triples.append(bins)
     low, exact, high = np.array(triples).T
+    return low, exact, high
+
+
+def ulp():
+    low, exact, high = ulp_counts()
     total = int(sum(low + high))
     fig = figure(
         "The repaired reciprocal can still miss by one FP32 step",
@@ -186,11 +197,16 @@ def ulp():
     )
 
 
-def gradient():
+def gradient_data():
     m, ref, g, h = np.loadtxt(DATA / "gradient.csv", delimiter=",", skiprows=1).T
     info = json.loads((DATA / "torch.json").read_text())
     k = np.flatnonzero(g == 0)[0]
     assert np.all(g[k:] == 0) and np.all(h < 0) and np.max(abs(h / ref - 1)) < 1e-6
+    return m, ref, g, h, info, k
+
+
+def gradient():
+    m, ref, g, h, info, k = gradient_data()
     fig = figure(
         "The target gradient vanishes while the reference is still nonzero",
         f"PyTorch {info['torch']}    /    {info['arch']} CPU    ·    FP32 logits [0, −m], target class 0    ·    {len(m)} margins at intervals of 0.01",
@@ -230,7 +246,7 @@ def gradient():
     )
 
 
-def cancellation():
+def dot_data():
     with (DATA / "dot.csv").open() as f:
         rows = list(csv.DictReader(f))
     powers = sorted({int(r["p"]) for r in rows})
@@ -239,6 +255,11 @@ def cancellation():
     assert all(r["dot"] == r["matmul"] for r in rows)
     matrix = np.array([[a[order, p] for p in powers] for order in orders])
     assert set(matrix.ravel()) == {0.0, 1.0, 2.0}
+    return powers, orders, matrix
+
+
+def cancellation():
+    powers, orders, matrix = dot_data()
     fig = figure(
         "Same four numbers, different order, three possible FP32 sums",
         "PyTorch CPU    /    Dot product with four ones    ·    A = 2ᵖ, B = −2ᵖ    ·    The exact result is 2 for every cell.",
@@ -282,7 +303,7 @@ def cancellation():
     save(
         fig,
         "cancellation",
-        f"PyTorch {info['torch']}   ·   {info['arch']} CPU   ·   torch.dot and 1 × 4 by 4 × 1 torch.matmul matched on all {len(rows)} cases in this run.",
+        f"PyTorch {info['torch']}   ·   {info['arch']} CPU   ·   torch.dot and 1 × 4 by 4 × 1 torch.matmul matched on all {matrix.size} cases in this run.",
     )
 
 
